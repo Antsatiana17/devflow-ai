@@ -1,0 +1,13 @@
+[
+  {
+    "prompt": "Explique le developpement agentique",
+    "response": "Le développement agentique consiste à faire piloter des outils par un LLM dans une boucle contrôlée.",
+    "model": "mock-1",
+    "tokens_in": 6,
+    "tokens_out": 20
+  },
+  {
+    "prompt": "simule une erreur api",
+    "error": "simulated API failure (HTTP 500)"
+  }
+]
