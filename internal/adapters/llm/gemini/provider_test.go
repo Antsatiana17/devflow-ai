@@ -141,3 +141,33 @@ func TestGenerateMissingKey(t *testing.T) {
 		t.Fatalf("expected ErrMissingAPIKey, got %v", err)
 	}
 }
+
+func TestGenerateNoRetryOnDailyQuota(t *testing.T) {
+	calls := 0
+	p := newTestProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusTooManyRequests)
+		w.Write([]byte(`{"error":{"code":429,"message":"quota","details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]},{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"2170s"}]}}`))
+	})
+	_, err := p.Generate(context.Background(), ports.Request{Prompt: "x"})
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || !apiErr.DailyQuota || calls != 1 {
+		t.Fatalf("err=%v calls=%d", err, calls)
+	}
+}
+
+func TestGenerateRetriesOnShortRateLimit(t *testing.T) {
+	calls := 0
+	p := newTestProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			w.Write([]byte(`{"error":{"code":429,"message":"rate","details":[{"retryDelay":"0.01s"}]}}`))
+			return
+		}
+		w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`))
+	})
+	if resp, err := p.Generate(context.Background(), ports.Request{Prompt: "x"}); err != nil || resp.Text != "ok" || calls != 2 {
+		t.Fatalf("err=%v calls=%d", err, calls)
+	}
+}

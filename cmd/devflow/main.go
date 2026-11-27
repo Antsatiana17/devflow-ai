@@ -63,12 +63,13 @@ func main() {
 		prompt = os.Args[1]
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), cfg.Timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), cfg.Timeout*4) // budget global : timeout HTTP par tentative x (1 + 3 retries)
 	defer cancel()
-	resp, err := provider.Generate(ctx, ports.Request{Prompt: prompt, Model: cfg.Model})
+	resp, err := provider.Generate(ctx, ports.Request{Prompt: prompt, Model: cfg.Model, Temperature: cfg.Temperature})
 	if err != nil {
 		logger.Error("LLM generation failed", "component", "llm", "provider", provider.Name(), "error", err)
-		return
+		cancel()
+		os.Exit(1)
 	}
 	logger.Info("DevFlow AI response",
 		"response", resp.Text,

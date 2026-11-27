@@ -19,6 +19,8 @@ const (
 	defaultBaseURL = "https://generativelanguage.googleapis.com/v1beta"
 	defaultModel   = "gemini-2.5-flash"
 	maxBodyBytes   = 4 << 20
+	// maxRetryAfter : au-delà, on n'attend pas et on remonte l'erreur.
+	maxRetryAfter = 10 * time.Second
 )
 
 type Provider struct {
@@ -68,9 +70,10 @@ type responseBody struct {
 	} `json:"promptFeedback"`
 	ModelVersion string `json:"modelVersion"`
 	Error        struct {
-		Code    int    `json:"code"`
-		Status  string `json:"status"`
-		Message string `json:"message"`
+		Code    int               `json:"code"`
+		Status  string            `json:"status"`
+		Message string            `json:"message"`
+		Details []json.RawMessage `json:"details"`
 	} `json:"error"`
 }
 
@@ -79,6 +82,10 @@ type APIError struct {
 	Status  int
 	Code    int
 	Message string
+	// RetryAfter est le délai suggéré par l'API (RetryInfo), 0 si absent.
+	RetryAfter time.Duration
+	// DailyQuota est vrai si le quota journalier est épuisé (retry inutile).
+	DailyQuota bool
 }
 
 // Error implements [error].
@@ -148,10 +155,15 @@ func (p *Provider) Generate(ctx context.Context, req ports.Request) (ports.Respo
 		if err == nil || attempt >= p.maxRetries || !retryable(err) {
 			break
 		}
+		delay := p.retryDelay << attempt
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.RetryAfter > 0 {
+			delay = apiErr.RetryAfter
+		}
 		select {
 		case <-ctx.Done():
 			return ports.Response{}, ctx.Err()
-		case <-time.After(p.retryDelay << attempt):
+		case <-time.After(delay):
 		}
 	}
 	if err != nil {
@@ -195,6 +207,9 @@ func retryable(err error) bool {
 	if !errors.As(err, &apiErr) {
 		return false
 	}
+	if apiErr.DailyQuota || apiErr.RetryAfter > maxRetryAfter {
+		return false
+	}
 	switch apiErr.Status {
 	case http.StatusTooManyRequests, http.StatusInternalServerError,
 		http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
@@ -230,10 +245,40 @@ func (p *Provider) doOnce(ctx context.Context, endpoint string, payload []byte) 
 		if jsonErr != nil || msg == "" {
 			msg = strings.TrimSpace(string(raw))
 		}
-		return body, &APIError{Status: httpResp.StatusCode, Code: body.Error.Code, Message: msg}
+		apiErr := &APIError{Status: httpResp.StatusCode, Code: body.Error.Code, Message: msg}
+		apiErr.RetryAfter, apiErr.DailyQuota = parseErrorDetails(body.Error.Details, msg)
+		return body, apiErr
 	}
 	if jsonErr != nil {
 		return body, fmt.Errorf("gemini: invalid JSON response: %w", jsonErr)
 	}
 	return body, nil
+}
+
+// parseErrorDetails extrait le délai de retry (RetryInfo) et détecte un quota journalier.
+func parseErrorDetails(details []json.RawMessage, msg string) (time.Duration, bool) {
+	var retryAfter time.Duration
+	daily := strings.Contains(strings.ToLower(msg), "per day")
+	for _, raw := range details {
+		var d struct {
+			RetryDelay string `json:"retryDelay"`
+			Violations []struct {
+				QuotaID string `json:"quotaId"`
+			} `json:"violations"`
+		}
+		if json.Unmarshal(raw, &d) != nil {
+			continue
+		}
+		if d.RetryDelay != "" {
+			if dur, err := time.ParseDuration(d.RetryDelay); err == nil {
+				retryAfter = dur
+			}
+		}
+		for _, v := range d.Violations {
+			if strings.Contains(v.QuotaID, "PerDay") {
+				daily = true
+			}
+		}
+	}
+	return retryAfter, daily
 }

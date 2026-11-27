@@ -16,6 +16,7 @@ type Config struct {
 	MaxTokens       int
 	AnthropicAPIKey string
 	GeminiAPIKey    string
+	Temperature     float64
 }
 
 // LoadDotEnv charge un fichier .env (KEY=VALUE) sans écraser les variables déjà définies.
@@ -63,7 +64,21 @@ func FromEnv() Config {
 		Timeout:         time.Duration(getint("LLM_TIMEOUT_SECONDS", 30)) * time.Second,
 		MaxTokens:       getint("LLM_MAX_TOKENS", 1024),
 		AnthropicAPIKey: os.Getenv("ANTHROPIC_API_KEY"),
+		Temperature:     getEnvFloat(os.Getenv("LLM_TEMPERATURE"), 0),
 	}
+}
+
+func getEnvFloat(valStr string, defaultVal float64) float64 {
+	if valStr == "" {
+		return defaultVal
+	}
+
+	val, err := strconv.ParseFloat(valStr, 64)
+	if err != nil {
+		return defaultVal
+	}
+
+	return val
 }
 
 func getenv(k, def string) string {
