@@ -15,6 +15,7 @@ type Config struct {
 	Timeout         time.Duration
 	MaxTokens       int
 	AnthropicAPIKey string
+	GeminiAPIKey    string
 }
 
 // LoadDotEnv charge un fichier .env (KEY=VALUE) sans écraser les variables déjà définies.
@@ -50,9 +51,15 @@ func LoadDotEnv(path string) error {
 
 // FromEnv construit la configuration avec des valeurs par défaut sûres.
 func FromEnv() Config {
+	provider := getenv("LLM_PROVIDER", "mock")
+	defaultModel := "claude-haiku-5-5"
+	if provider == "gemini" {
+		defaultModel = "gemini-2.5-flash"
+	}
 	return Config{
-		Provider:        getenv("LLM_PROVIDER", "mock"),
-		Model:           getenv("LLM_MODEL", "claude-haiku-5-5"),
+		Provider:        provider,
+		Model:           getenv("LLM_MODEL", defaultModel),
+		GeminiAPIKey:    os.Getenv("GEMINI_API_KEY"),
 		Timeout:         time.Duration(getint("LLM_TIMEOUT_SECONDS", 30)) * time.Second,
 		MaxTokens:       getint("LLM_MAX_TOKENS", 1024),
 		AnthropicAPIKey: os.Getenv("ANTHROPIC_API_KEY"),

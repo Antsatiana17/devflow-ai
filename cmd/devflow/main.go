@@ -8,6 +8,7 @@ import (
 
 	"github.com/Antsatiana17/devflow-ai/internal/adapters/llm"
 	"github.com/Antsatiana17/devflow-ai/internal/adapters/llm/anthropic"
+	"github.com/Antsatiana17/devflow-ai/internal/adapters/llm/gemini"
 	"github.com/Antsatiana17/devflow-ai/internal/adapters/llm/mock"
 	"github.com/Antsatiana17/devflow-ai/internal/config"
 	"github.com/Antsatiana17/devflow-ai/internal/observability"
@@ -20,6 +21,8 @@ func newProvider(cfg config.Config) (ports.LLMProvider, error) {
 		return mock.NewFromFile(filepath.Join("fixtures", "default.json"))
 	case "anthropic":
 		return anthropic.New(cfg.AnthropicAPIKey, cfg.MaxTokens, cfg.Timeout), nil
+	case "gemini":
+		return gemini.New(cfg.GeminiAPIKey, cfg.MaxTokens, cfg.Timeout), nil
 	default:
 		return nil, fmt.Errorf("unknown LLM_PROVIDER %q", cfg.Provider)
 	}
