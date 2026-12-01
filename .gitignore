@@ -37,4 +37,6 @@ go.work.sum
 traces/
 
 #doc pers
-docs/
+docs_suivis/
+# exports de conversation
+20*-command-name*.txt

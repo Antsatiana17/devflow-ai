@@ -29,9 +29,9 @@ func newProvider(cfg config.Config) (ports.LLMProvider, error) {
 }
 
 func main() {
-	logger := observability.NewLogger()
 	runID := observability.NewRunID()
-	logger.Info("Starting Devflow AI", "component", "application", "run_id", runID)
+	logger := observability.NewLogger().With("run_id", runID)
+	logger.Info("Starting Devflow AI", "component", "application")
 
 	if err := config.LoadDotEnv(".env"); err != nil {
 		logger.Error("cannot load .env", "error", err)
